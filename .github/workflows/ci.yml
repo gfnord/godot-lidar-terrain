@@ -17,6 +17,7 @@ jobs:
     steps:
       # v6+ inits SHA-256 repositories with the right object format (v4 could not fetch into its SHA-1 one).
       - uses: actions/checkout@v7
-      - uses: astral-sh/setup-uv@v6
+      # Since v8 setup-uv publishes only immutable full-version tags (no @v10).
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run --python ${{ matrix.python }} --locked pytest -q
       - run: uv run --python ${{ matrix.python }} --locked lidar-terrain --help
