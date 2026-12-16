@@ -21,3 +21,24 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       - run: uv run --python ${{ matrix.python }} --locked pytest -q
       - run: uv run --python ${{ matrix.python }} --locked lidar-terrain --help
+
+  # The Godot half: the synthetic tile through lidar-terrain build and godot/import_terrain.gd in headless Godot
+  # with Terrain3D, then ci/check_import.gd on the result (ci/godot_import.sh).
+  godot:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: 4.7.2-stable
+      TERRAIN3D_VERSION: v1.1.0-stable
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Download Godot and Terrain3D
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/$GODOT_VERSION/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          curl -fsSL -o terrain3d.zip "https://github.com/TokisanGames/Terrain3D/releases/download/$TERRAIN3D_VERSION/Terrain3D_$TERRAIN3D_VERSION.zip"
+          unzip -q godot.zip -d godot
+          unzip -q terrain3d.zip 'addons/terrain_3d/*' -d terrain3d
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64" >> "$GITHUB_ENV"
+          echo "TERRAIN3D=$RUNNER_TEMP/terrain3d/addons/terrain_3d" >> "$GITHUB_ENV"
+      - run: ci/godot_import.sh "$RUNNER_TEMP/work"

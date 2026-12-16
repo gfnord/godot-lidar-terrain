@@ -2,7 +2,7 @@ extends RefCounted
 ## Terrain profile: what import_terrain.gd needs from the project using it. Extend this script, override what
 ## you need and pass your script with `--profile res://...`; without one this default is used: two
 ## procedural trees (a conifer cone, a broadleaf ball), Terrain3D's own material with plain GROUND_COLOR
-## ground, no extra nodes.
+## ground, tree colliders (tree_colliders.gd).
 ##
 ## species()       name -> spec of every tree species, in mesh-asset order (one Terrain3D mesh asset each,
 ##                 named after it). A spec holds:
@@ -23,7 +23,11 @@ extends RefCounted
 ## setup_material()  after the importer's generic setup (no world background, a placeholder texture asset so
 ##                 Terrain3D doesn't show its checkered debug view): your shader override, its parameters.
 ## add_nodes()     extra nodes under the saved scene's root, next to Terrain3D (set their owner to
-##                 `scene_root` so they are saved); trees.json is already in the output folder.
+##                 `scene_root` so they are saved); trees.json is already in the output folder. The default
+##                 adds TreeColliders (tree_colliders.gd, physics layer 1, group "trees"); call it from yours
+##                 (super(...)) and set its collider_layer / group, or leave it out.
+
+const TreeCollidersScript: GDScript = preload("res://addons/lidar_terrain/godot/tree_colliders.gd")
 
 const FAR_COLOR: Color = Color(0.12, 0.22, 0.11)
 const GROUND_COLOR: Color = Color(0.34, 0.33, 0.24)
@@ -52,8 +56,14 @@ func setup_material(terrain: Terrain3D, _meta: Dictionary) -> void:
 	terrain.assets.get_texture_asset(0).albedo_color = GROUND_COLOR
 
 
-func add_nodes(_scene_root: Node3D, _terrain: Terrain3D, _area: String) -> void:
-	pass
+## TreeColliders for the area's trees (it reads res://terrain/<area>/trees.json when it enters the tree).
+func add_nodes(scene_root: Node3D, _terrain: Terrain3D, area: String) -> void:
+	var colliders: Node3D = Node3D.new()
+	colliders.name = "TreeColliders"
+	colliders.set_script(TreeCollidersScript)
+	colliders.set("area", area)
+	scene_root.add_child(colliders)
+	colliders.owner = scene_root
 
 
 ## A simple tree `height` m tall: a brown trunk of `trunk_r` and a crown of `crown_r` in `leaf` (a cone from

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (2026-12-16)
+
+- Tree colliders (`godot/tree_colliders.gd`, from West Kootenays Legends): streams static bodies for the trees
+  around a target, finds trees near a point, fells one (body and Terrain3D instance) and draws crown cover for
+  maps. The default profile's `add_nodes` now adds it as `TreeColliders` (physics layer 1, group `trees`;
+  `collider_layer` and `group` change them). Profiles that override `add_nodes` without calling it get none.
+- Godot import test (`ci/godot_import.sh`, `ci/check_import.gd`, CI job `godot`): the synthetic tile through
+  `lidar-terrain build` and `godot/import_terrain.gd` in headless Godot 4.7.2 with Terrain3D 1.1.0, checking the
+  ground against the tile's plane, every tree's instance (position, ground, height, species) and the tree
+  colliders (one body per tree, felling).
+
 ## 0.3.0 (2026-12-16)
 
 - `GeoRef` no longer needs the project setting `terrain/active_area`: game code picks the active area with

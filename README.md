@@ -128,16 +128,37 @@ func pick_species(tree: Dictionary, _elevation: float, _rng: RandomNumberGenerat
 ```
 
 `godot/tree_mesh.gd` has the mesh helpers the importer uses (foliage vs wood, trunk sections, slimming); game
-code can use them too, e.g. to fit trunk colliders to the rendered trees.
+code can use them too.
+
+## Tree colliders
+
+The default `add_nodes` puts a `TreeColliders` node (`godot/tree_colliders.gd`) next to Terrain3D in the
+imported scene. Set its `target` to the player and it streams a pooled static body (trunk cylinder sized from the
+rendered trunk, crown capsule) for every tree within 200 m, on `collider_layer` (default 1) and in `group`
+(default `trees`). Game code can also ask it for nearby trees (`get_trees_near(pos, radius)`: position, height,
+crown and trunk radius, species), fell one (`cut_tree(index)` removes its body and its Terrain3D instance, in
+memory, and returns the instance's transform) and draw crown cover for maps (`canopy_image(bounds, px_m)`).
+To change the layer or group, call it from your profile and set them:
+
+```gdscript
+func add_nodes(scene_root: Node3D, terrain: Terrain3D, area: String) -> void:
+	super(scene_root, terrain, area)
+	scene_root.get_node("TreeColliders").set("collider_layer", 2)
+```
 
 ## Development
 
 ```sh
 cd python && uv run pytest
+GODOT=<godot 4.7 binary> TERRAIN3D=<an addons/terrain_3d folder> ci/godot_import.sh
 ```
 
-The tests build a bundle from a small synthetic tile (`tests/synthetic.py`: a ground plane, two cones, a dome,
-a flat roof) and check what is found there. CI runs them on Python 3.11 and 3.13.
+The Python tests build a bundle from a small synthetic tile (`tests/synthetic.py`: a ground plane, two cones, a
+dome, a flat roof) and check what is found there. `ci/godot_import.sh` takes the same tile through
+`lidar-terrain build` and `godot/import_terrain.gd` (default profile) in a throwaway Godot project and checks the
+result with `ci/check_import.gd`: the ground follows the tile's plane, and each tree is one instance at its
+position, on the ground, at its LiDAR height. CI runs the Python tests on Python 3.11 and 3.13 and the Godot test
+with Godot 4.7.2 and Terrain3D 1.1.0.
 
 ## Data licences
 

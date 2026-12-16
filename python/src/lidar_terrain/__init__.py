@@ -4,4 +4,4 @@ Modules: build (the `build` command), grid, points, rasters, trees, qa, summary,
 `horizon` command), cli (the `lidar-terrain` command). Importing the package or `rasters` needs only numpy.
 """
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
