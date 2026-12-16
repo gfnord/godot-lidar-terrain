@@ -15,14 +15,8 @@ jobs:
       run:
         working-directory: python
     steps:
-      # A SHA-256 repository: actions/checkout inits a SHA-1 one and can't fetch into it.
-      - name: Check out
-        working-directory: .
-        run: |
-          git init -q --object-format=sha256 .
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
-          git fetch -q --depth 1 origin "$GITHUB_REF"
-          git checkout -q --detach FETCH_HEAD
+      # v6+ inits SHA-256 repositories with the right object format (v4 could not fetch into its SHA-1 one).
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv run --python ${{ matrix.python }} --locked pytest -q
       - run: uv run --python ${{ matrix.python }} --locked lidar-terrain --help
