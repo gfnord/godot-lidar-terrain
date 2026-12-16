@@ -1,0 +1,109 @@
+# godot-lidar-terrain
+
+Real terrain and forests for Godot 4 from airborne LiDAR. It turns LAS/LAZ point-cloud tiles into a
+[Terrain3D](https://github.com/TokisanGames/Terrain3D) scene where the ground is the surveyed ground and every
+tree stands where a real one stands, at its real height and crown size. Optionally it adds the real land
+around the area out to 60 km as a horizon mesh.
+
+Made for [West Kootenays Legends](https://westkootenaylegends.xzmade.ca), a game set on a real hillside in
+British Columbia.
+
+## How it works
+
+1. **`python/lidar_to_heightmap.py`** reads the tiles once and writes an **area bundle**
+   ([docs/bundle-format.md](docs/bundle-format.md)): a ground model (DTM), surface and canopy-height models, and
+   the trees found in the canopy (local maxima, watershed crowns, conifer / broadleaf from the crown's shape,
+   flat roofs set apart as structures), plus review images.
+2. **`godot/import_terrain.gd`** builds the Godot scene from the bundle: Terrain3D regions from the DTM and
+   one instanced mesh per tree species, each tree scaled to its LiDAR height and crown.
+3. **`python/horizon.py`** + **`godot/import_horizon.gd`** (optional) build the land around the area from
+   public elevation data, blended onto the LiDAR ground at the edges.
+
+Everything project-specific (which species, their models, the ground material, extra nodes such as tree
+colliders) comes from a **profile** script you pass to the importer; without one you get two simple
+procedural tree types on plain ground.
+
+## Requirements
+
+- Godot 4.7 with Terrain3D 1.1.x
+- [uv](https://docs.astral.sh/uv/) (Python 3.11+; the scripts declare their own dependencies)
+- LiDAR tiles in a projected CRS in metres, with ground points classified (class 2)
+
+## Install
+
+Copy this folder to `res://addons/lidar_terrain/` (no editor plugin to enable). To work with real-world
+coordinates in game code, add `godot/geo_ref.gd` as an autoload named `GeoRef` and set the project setting
+`terrain/active_area` to your area's name.
+
+## Workflow
+
+Run from the Godot project's root:
+
+```sh
+# 1. Tiles -> bundle (terrain/source/<area>/ by default; --res 2.0 for areas over ~4 km a side)
+uv run addons/lidar_terrain/python/lidar_to_heightmap.py tiles/*.laz --name my_area
+
+# 2. Review terrain/source/my_area/hillshade.png and qa/*.png; re-run with other settings if needed
+#    (the point cache makes re-runs fast)
+
+# 3. Bundle -> Godot scene (res://terrain/my_area/terrain.tscn)
+godot --headless --path . --script res://addons/lidar_terrain/godot/import_terrain.gd -- \
+  res://terrain/source/my_area res://terrain/my_area [--profile res://my_profile.gd]
+
+# 4. Optional horizon. Elevation: BC TRIM for NTS map 82 (49–50° N, 120–112° W: the West and East Kootenays,
+#    Okanagan, Boundary), USGS 3DEP anywhere south of 49° N; rivers and lakes from ESA WorldCover (worldwide).
+#    Areas elsewhere get no elevation data yet.
+uv run addons/lidar_terrain/python/horizon.py terrain/source/my_area
+godot --headless --path . --script res://addons/lidar_terrain/godot/import_horizon.gd -- \
+  res://terrain/source/my_area res://terrain/my_area
+```
+
+Then instance `res://terrain/my_area/terrain.tscn` and set the Terrain3D node's clipmap target (or let it find
+the active camera). Query ground height with `terrain.data.get_surface_height(pos)`.
+
+### Tuning tree detection
+
+| Setting | Default | Effect |
+|---|---|---|
+| `--min-tree-height` | 3 m | Ignore canopy below this |
+| `--window-a`, `--window-b` | 0.5, 0.08 | Tree-top search radius `a + b × height` (m): larger merges neighbours, smaller splits crowns |
+| `--crown-min-height` | 2 m | Canopy counted into crowns |
+| `--conifer-min-ratio` | 3.0 | Height / crown radius at or above this → conifer |
+| `--structure-*` | | When a flat, single-return segment counts as a roof |
+
+The QA images show tree tops and crown outlines in green (conifer), yellow (broadleaf) and red (structure).
+
+## Profiles
+
+Extend `godot/terrain_profile.gd`; its header documents the four methods (`species`, `pick_species`,
+`setup_material`, `add_nodes`) and the species keys. A minimal one:
+
+```gdscript
+extends "res://addons/lidar_terrain/godot/terrain_profile.gd"
+
+func species() -> Dictionary:
+	return {
+		&"pine": {"model": "res://models/pine.glb", "leaf_tint": Color(0.9, 1.0, 0.85)},
+		&"birch": {"model": "res://models/birch.glb", "trunk_slim": 0.5},
+	}
+
+func pick_species(tree: Dictionary, _elevation: float, _rng: RandomNumberGenerator) -> StringName:
+	match tree.type:
+		"conifer": return &"pine"
+		"broadleaf": return &"birch"
+	return &""
+```
+
+`godot/tree_mesh.gd` has the mesh helpers the importer uses (foliage vs wood, trunk sections, slimming); game
+code can use them too, e.g. to fit trunk colliders to the rendered trees.
+
+## Data licences
+
+The outputs are derived from the data you feed in; credit it. The horizon uses GeoBC's TRIM DEM (Open
+Government Licence – British Columbia), USGS 3DEP (public domain) and ESA WorldCover 2021 (CC BY 4.0: "© ESA
+WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover
+consortium").
+
+## License
+
+Apache-2.0 ([LICENSE](LICENSE)).
