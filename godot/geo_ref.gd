@@ -2,8 +2,10 @@ extends Node
 ## Real-world <-> Godot world coordinates for the active terrain area; register it as an autoload (GeoRef).
 ## World origin = area centre (meta.json center_easting/center_northing),
 ## +X = east, -Z = north, Y = elevation in metres (1 unit = 1 m).
-## The active area comes from the project setting "terrain/active_area"; its imported area lives in
-## res://terrain/<area>/ (import_terrain.gd's <out>, which holds a copy of the bundle's meta.json).
+## The active area is the imported area in res://terrain/<area>/ (import_terrain.gd's <out>, which holds a copy
+## of the bundle's meta.json). Game code picks it with load_area(name), e.g. a game with several areas loads
+## the one its current level needs before building the world; a project with one area can instead set the
+## project setting "terrain/active_area", loaded at startup.
 
 const SETTING_ACTIVE_AREA: String = "terrain/active_area"
 
@@ -15,13 +17,12 @@ var center_northing: float = 0.0
 
 func _ready() -> void:
 	var active: String = str(ProjectSettings.get_setting(SETTING_ACTIVE_AREA, ""))
-	if active.is_empty():
-		push_error("GeoRef: project setting '%s' is empty" % SETTING_ACTIVE_AREA)
-		return
-	load_area(active)
+	if not active.is_empty():
+		load_area(active)
 
 
-## Loads res://terrain/<area_name>/meta.json. Returns false (and logs) on failure.
+## Makes `area_name` the active area: loads res://terrain/<area_name>/meta.json. Returns false (and logs, the
+## previous area staying active) on failure.
 func load_area(area_name: String) -> bool:
 	var path: String = "res://terrain/%s/meta.json" % area_name
 	var text: String = FileAccess.get_file_as_string(path)

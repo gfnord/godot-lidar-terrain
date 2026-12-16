@@ -63,7 +63,8 @@ procedural tree types on plain ground.
 
 Copy this folder to `res://addons/lidar_terrain/` (no editor plugin to enable). To work with real-world
 coordinates in game code, add `godot/geo_ref.gd` as an autoload named `GeoRef` and set the project setting
-`terrain/active_area` to your area's name.
+`terrain/active_area` to your area's name, or, with several areas, call `GeoRef.load_area("<area>")` before
+building the world for one.
 
 ## Workflow
 

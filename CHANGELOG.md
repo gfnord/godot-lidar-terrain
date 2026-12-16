@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-16)
+
+- `GeoRef` no longer needs the project setting `terrain/active_area`: game code picks the active area with
+  `GeoRef.load_area(name)` (a game with several areas loads the one it needs before building the world). The
+  setting still works and is loaded at startup when it is set; without it `GeoRef` starts with no area and no
+  error. A failed `load_area` keeps the previous area.
+
 ## 0.2.0 (2026-12-16)
 
 - The Python half is a package (`python/`, `lidar-terrain` command): `lidar-terrain build` replaces
