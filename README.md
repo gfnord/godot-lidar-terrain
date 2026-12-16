@@ -8,6 +8,36 @@ around the area out to 60 km as a horizon mesh.
 Made for [West Kootenays Legends](https://westkootenaylegends.xzmade.ca), a game set on a real hillside in
 British Columbia.
 
+## Example: a hillside at Castlegar, BC
+
+A 1.83 × 1.41 km area (631–1093 m) above the Columbia River, from one 2018 LidarBC tile at 1 m: 33,258 trees
+found (28,323 conifers, 4,935 broadleaves) and 8 roofs set apart as structures.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/hillshade.jpg" alt="Hillshade of the LiDAR ground model"></td>
+<td width="50%"><img src="docs/images/crowns.jpg" alt="Tree crowns outlined over the hillshade"></td>
+</tr>
+<tr>
+<td>The ground model (DTM) as a hillshade: roads, creek gullies and rock outcrops under the forest.</td>
+<td>Every tree crown found in the canopy: green conifers, yellow broadleaves.</td>
+</tr>
+<tr>
+<td><img src="docs/images/default_profile.jpg" alt="The area in Godot with the default profile"></td>
+<td><img src="docs/images/game_profile.jpg" alt="The area in West Kootenays Legends"></td>
+</tr>
+<tr>
+<td>Imported into Godot with the default profile: each tree at its LiDAR position, height and crown size.</td>
+<td>The same trees with a game's own profile (species models, ground shader), in West Kootenays Legends.</td>
+</tr>
+</table>
+
+![200 m review close-up: canopy height with tree tops, and crown outlines](docs/images/qa_zoom.jpg)
+
+One of the review images `build` writes (`qa/zoom_dense.png`): the densest 200 × 200 m of forest, with the
+canopy height model and its tree tops on the left and the crowns over the hillshade on the right. Check these
+before importing, and re-run with other settings if trees are missed or merged.
+
 ## How it works
 
 1. **`lidar-terrain build`** (the Python package in `python/`) reads the tiles once and writes an **area bundle**
@@ -114,6 +144,10 @@ The outputs are derived from the data you feed in; credit it. The horizon uses G
 Government Licence – British Columbia), USGS 3DEP (public domain) and ESA WorldCover 2021 (CC BY 4.0: "© ESA
 WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover
 consortium").
+
+The example images above are derived from LidarBC data, Province of British Columbia (Open Government Licence –
+British Columbia); the in-game picture is from West Kootenays Legends (its own CC0 and CC-BY models, credited in
+the game).
 
 ## License
 
