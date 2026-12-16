@@ -1,12 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-16)
 
 - The Python half is a package (`python/`, `lidar-terrain` command): `lidar-terrain build` replaces
   `python/lidar_to_heightmap.py` and `lidar-terrain horizon` replaces `python/horizon.py`, with the same options
   and the same output.
 - Tests on a synthetic tile (ground plane, cones, a dome, a flat roof), DEM tile naming and horizon blending; CI
-  on Python 3.11 and 3.13.
+  on Python 3.11 and 3.13 (checked out with plain git: the repository is SHA-256).
 
 ## 0.1.0 (2026-12-16)
 
