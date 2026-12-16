@@ -1,0 +1,35 @@
+[project]
+name = "lidar-terrain"
+dynamic = ["version"]
+description = "LiDAR (.las/.laz) tiles -> area bundles (DTM, canopy height, detected trees, horizon) for godot-lidar-terrain"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+  "laspy[lazrs]",
+  "numpy",
+  "scipy",
+  "scikit-image",
+  "pyproj",
+  "OpenEXR",
+  "pillow",
+  "rasterio",
+]
+
+[project.scripts]
+lidar-terrain = "lidar_terrain.cli:main"
+
+[project.urls]
+Repository = "https://github.com/gfnord/godot-lidar-terrain"
+
+[dependency-groups]
+dev = ["pytest"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/lidar_terrain/__init__.py"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

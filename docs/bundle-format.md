@@ -1,7 +1,7 @@
 # Area bundle, format 1
 
-The folder `python/lidar_to_heightmap.py` writes (`--out`, by default `terrain/source/<area>/`) and
-`godot/import_terrain.gd` and `python/horizon.py` read. `meta.json` holds `"format": 1`; both readers refuse a
+The folder `lidar-terrain build` writes (`--out`, by default `terrain/source/<area>/`) and
+`godot/import_terrain.gd` and `lidar-terrain horizon` read. `meta.json` holds `"format": 1`; both readers refuse a
 bundle of another format. A change that breaks a reader bumps the number.
 
 ## Grid and world
@@ -27,7 +27,7 @@ bundle of another format. A change that breaks a reader bumps the number.
 | `qa/*.png` | Review images: canopy with tree tops, crown outlines, three 200 m close-ups |
 | `summary.md` | Counts and statistics |
 | `_cache/` | Point accumulation, so re-runs with other tree settings skip reading the tiles |
-| `horizon.bin`, `horizon_water.bin`, `horizon.json` | Written by `horizon.py` (below) |
+| `horizon.bin`, `horizon_water.bin`, `horizon.json` | Written by `lidar-terrain horizon` (below) |
 | `.gdignore` | Keeps Godot from importing the folder |
 
 ## meta.json

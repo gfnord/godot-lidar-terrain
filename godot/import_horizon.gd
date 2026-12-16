@@ -1,5 +1,5 @@
 extends SceneTree
-## Builds the horizon mesh from python/horizon.py output (the land around the area, out to tens of km).
+## Builds the horizon mesh from `lidar-terrain horizon` output (the land around the area, out to tens of km).
 ## Run: godot --headless --path . --script res://addons/lidar_terrain/godot/import_horizon.gd -- <bundle> <out>
 ## e.g. -- res://terrain/source/my_area res://terrain/my_area
 ##
@@ -28,7 +28,7 @@ func _build(bundle: String, out_dir: String) -> bool:
 	var src: String = bundle if bundle.ends_with("/") else bundle + "/"
 	var meta: Variant = JSON.parse_string(FileAccess.get_file_as_string(src + "horizon.json"))
 	if not meta is Dictionary:
-		printerr("import_horizon: ERROR: no %shorizon.json (run python/horizon.py first)" % src)
+		printerr("import_horizon: ERROR: no %shorizon.json (run `lidar-terrain horizon` first)" % src)
 		return false
 	var n_az: int = int(meta.azimuths)
 	var n_rings: int = int(meta.rings)
@@ -37,7 +37,7 @@ func _build(bundle: String, out_dir: String) -> bool:
 	var heights: PackedFloat32Array = FileAccess.get_file_as_bytes(src + "horizon.bin").to_float32_array()
 	var water: PackedFloat32Array = FileAccess.get_file_as_bytes(src + "horizon_water.bin").to_float32_array()
 	if heights.size() != n_az * n_rings or water.size() != n_az * n_rings:
-		printerr("import_horizon: ERROR: horizon.bin / horizon_water.bin hold %d / %d values, expected %d (run python/horizon.py again)" % [
+		printerr("import_horizon: ERROR: horizon.bin / horizon_water.bin hold %d / %d values, expected %d (run `lidar-terrain horizon` again)" % [
 			heights.size(), water.size(), n_az * n_rings])
 		return false
 	var sins: PackedFloat32Array = PackedFloat32Array()

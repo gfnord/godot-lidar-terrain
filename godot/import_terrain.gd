@@ -1,5 +1,5 @@
 extends SceneTree
-## Builds a playable Terrain3D area from an area bundle (python/lidar_to_heightmap.py, docs/bundle-format.md).
+## Builds a playable Terrain3D area from an area bundle (`lidar-terrain build`, docs/bundle-format.md).
 ## Run: godot --headless --path . --script res://addons/lidar_terrain/godot/import_terrain.gd --
 ##        <bundle> <out> [--profile <res://your_profile.gd>]
 ## e.g. -- res://terrain/source/my_area res://terrain/my_area --profile res://world/terrain_profile.gd
@@ -79,7 +79,7 @@ func _import(src: String, out: String) -> void:
 	if meta.is_empty() or trees_doc.is_empty():
 		return
 	if int(meta.get("format", 0)) != BUNDLE_FORMAT:
-		_fail("%s/meta.json: bundle format %s, expected %d (run lidar_to_heightmap.py again)" % [src, meta.get("format", "none"), BUNDLE_FORMAT])
+		_fail("%s/meta.json: bundle format %s, expected %d (run `lidar-terrain build` again)" % [src, meta.get("format", "none"), BUNDLE_FORMAT])
 		return
 	var area: String = str(meta["area"])
 	var height: Image = Image.load_from_file(ProjectSettings.globalize_path(src.path_join("height.exr")))
@@ -95,7 +95,7 @@ func _import(src: String, out: String) -> void:
 		_fail("height.exr is %dx%d but meta.json says %dx%d" % [height.get_width(), height.get_height(), w, h])
 		return
 	if w % 2 == 0 or h % 2 == 0:
-		_fail("raster must have odd width/height (run lidar_to_heightmap.py again)")
+		_fail("raster must have odd width/height (run `lidar-terrain build` again)")
 		return
 
 	# Pixel (c, r) centre sits at world ((c - (w-1)/2) * res, (r - (h-1)/2) * res): exact vertices.
@@ -525,7 +525,7 @@ func _flat_texture(path: String, color: Color) -> Texture2D:
 func _read_json(path: String) -> Dictionary:
 	var text: String = FileAccess.get_file_as_string(path)
 	if text.is_empty():
-		_fail("cannot read %s (run python/lidar_to_heightmap.py first)" % path)
+		_fail("cannot read %s (run `lidar-terrain build` first)" % path)
 		return {}
 	var parsed: Variant = JSON.parse_string(text)
 	if not parsed is Dictionary:

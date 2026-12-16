@@ -10,13 +10,13 @@ British Columbia.
 
 ## How it works
 
-1. **`python/lidar_to_heightmap.py`** reads the tiles once and writes an **area bundle**
+1. **`lidar-terrain build`** (the Python package in `python/`) reads the tiles once and writes an **area bundle**
    ([docs/bundle-format.md](docs/bundle-format.md)): a ground model (DTM), surface and canopy-height models, and
    the trees found in the canopy (local maxima, watershed crowns, conifer / broadleaf from the crown's shape,
    flat roofs set apart as structures), plus review images.
 2. **`godot/import_terrain.gd`** builds the Godot scene from the bundle: Terrain3D regions from the DTM and
    one instanced mesh per tree species, each tree scaled to its LiDAR height and crown.
-3. **`python/horizon.py`** + **`godot/import_horizon.gd`** (optional) build the land around the area from
+3. **`lidar-terrain horizon`** + **`godot/import_horizon.gd`** (optional) build the land around the area from
    public elevation data, blended onto the LiDAR ground at the edges.
 
 Everything project-specific (which species, their models, the ground material, extra nodes such as tree
@@ -37,11 +37,13 @@ coordinates in game code, add `godot/geo_ref.gd` as an autoload named `GeoRef` a
 
 ## Workflow
 
-Run from the Godot project's root:
+Run from the Godot project's root (`uv run --project addons/lidar_terrain/python` sets up the package and its
+dependencies on first use; or install it once with `uv tool install ./addons/lidar_terrain/python` and call
+`lidar-terrain` directly):
 
 ```sh
 # 1. Tiles -> bundle (terrain/source/<area>/ by default; --res 2.0 for areas over ~4 km a side)
-uv run addons/lidar_terrain/python/lidar_to_heightmap.py tiles/*.laz --name my_area
+uv run --project addons/lidar_terrain/python lidar-terrain build tiles/*.laz --name my_area
 
 # 2. Review terrain/source/my_area/hillshade.png and qa/*.png; re-run with other settings if needed
 #    (the point cache makes re-runs fast)
@@ -53,7 +55,7 @@ godot --headless --path . --script res://addons/lidar_terrain/godot/import_terra
 # 4. Optional horizon. Elevation: BC TRIM for NTS map 82 (49–50° N, 120–112° W: the West and East Kootenays,
 #    Okanagan, Boundary), USGS 3DEP anywhere south of 49° N; rivers and lakes from ESA WorldCover (worldwide).
 #    Areas elsewhere get no elevation data yet.
-uv run addons/lidar_terrain/python/horizon.py terrain/source/my_area
+uv run --project addons/lidar_terrain/python lidar-terrain horizon terrain/source/my_area
 godot --headless --path . --script res://addons/lidar_terrain/godot/import_horizon.gd -- \
   res://terrain/source/my_area res://terrain/my_area
 ```
@@ -96,6 +98,15 @@ func pick_species(tree: Dictionary, _elevation: float, _rng: RandomNumberGenerat
 
 `godot/tree_mesh.gd` has the mesh helpers the importer uses (foliage vs wood, trunk sections, slimming); game
 code can use them too, e.g. to fit trunk colliders to the rendered trees.
+
+## Development
+
+```sh
+cd python && uv run pytest
+```
+
+The tests build a bundle from a small synthetic tile (`tests/synthetic.py`: a ground plane, two cones, a dome,
+a flat roof) and check what is found there. CI runs them on Python 3.11 and 3.13.
 
 ## Data licences
 

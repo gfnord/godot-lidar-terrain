@@ -1,0 +1,4 @@
+# Python environment and caches (uv run --project python)
+python/.venv/
+__pycache__/
+.pytest_cache/

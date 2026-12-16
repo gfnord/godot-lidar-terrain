@@ -1,48 +1,14 @@
-# /// script
-# requires-python = ">=3.11"
-# dependencies = [
-#   "numpy",
-#   "scipy",
-#   "rasterio",
-#   "pyproj",
-#   "OpenEXR",
-# ]
-# ///
-"""The land around an area, for the horizon: real elevation out to --radius m from the area's centre.
+"""Public elevation and water data for the horizon, downloaded once into a cache folder:
+  BC TRIM DEM (CDED 1:50,000 sheets, 0.75" grid, ~23 m) for NTS map 82 (49-50 N, 120-112 W),
+      pub.data.gov.bc.ca/datasets/175624, Open Government Licence - British Columbia
+  USGS 3DEP 1 arc-second (~30 m) south of 49 N, prd-tnm.s3.amazonaws.com, public domain
+  ESA WorldCover 2021 v200 (10 m land cover, class 80 = permanent water bodies), CC BY 4.0
+resampled onto one GRID_RES grid in the area's CRS."""
 
-Usage (from the Godot project's root):
-  uv run addons/lidar_terrain/python/horizon.py <bundle> [--dem-cache DIR] [--radius 60000] [--azimuths 512]
-      [--inner 60]
-  <bundle>: the area bundle of lidar_to_heightmap.py (docs/bundle-format.md), e.g. terrain/source/<area>.
+from __future__ import annotations
 
-Sources (downloaded once into --dem-cache, default <bundle>/../dem/):
-  north of 49 N  BC's TRIM DEM (CDED 1:50,000 sheets, 0.75" grid, ~23 m), pub.data.gov.bc.ca/datasets/175624,
-                 Open Government Licence - British Columbia
-  south of 49 N  USGS 3DEP 1 arc-second (~30 m), prd-tnm.s3.amazonaws.com, public domain
-  water          ESA WorldCover 2021 v200 (10 m land cover, class 80 = permanent water bodies: rivers, lakes),
-                 esa-worldcover.s3.eu-central-1.amazonaws.com, CC BY 4.0
-Both are resampled onto one grid in the area's CRS (<bundle>/meta.json) at GRID_RES m, then
-sampled onto a polar grid around the area's centre: `azimuths` directions (clockwise from north, starting
-north) by rings whose radius grows geometrically from `inner` to `radius`, so cells stay about square
-(spacing ~ r * 2 pi / azimuths). Each sample is the mean elevation over about its own cell (from a box-filtered
-pyramid), so far ridges are smoothed rather than aliased. Earth curvature (with standard refraction) is stored
-as a drop per ring: what peeks over a nearer ridge 50 km out depends on it.
-
-Where the area's own LiDAR terrain is (<bundle>/height.exr) the horizon takes its heights (averaged
-over each cell), and outside it the DEM is shifted by the difference at the nearest edge, fading out over
-BLEND_M: the DEM (generalized, a different survey) is up to ~10 m off the LiDAR at the edges, which left the
-horizon floating above or sunk below the real ground right outside the area.
-
-Writes <bundle>/horizon.bin (float32 elevations, ring-major: rings x azimuths), horizon_water.bin
-(float32 water fraction 0..1, the same layout, averaged like the elevations) and horizon.json (azimuths,
-rings, radii, drops, the sources). Then build the mesh:
-  godot --headless --path . --script res://addons/lidar_terrain/godot/import_horizon.gd -- <bundle> <out>
-"""
-
-import argparse
-import json
 import math
-import sys
+import urllib.error
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -50,26 +16,20 @@ from pathlib import Path
 import numpy as np
 import rasterio
 from pyproj import Transformer
-from rasterio.warp import Resampling, reproject
 from rasterio.transform import from_origin
+from rasterio.warp import Resampling, reproject
 from scipy import ndimage
 
-BUNDLE_FORMAT = 1  # docs/bundle-format.md: the meta.json "format" this reads
+from .common import PipelineError, log
+
 GRID_RES = 30.0  # m, the merged grid
-EARTH_R = 6371000.0
-REFRACTION_K = 0.13  # standard atmospheric refraction coefficient
 BC_URL = "https://pub.data.gov.bc.ca/datasets/175624/{block}/{sheet}_{half}.dem.zip"
 USGS_URL = "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1/TIFF/current/{name}/USGS_1_{name}.tif"
 WORLDCOVER_URL = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_{name}_Map.tif"
 WORLDCOVER_WATER = 80
-BLEND_M = 600.0  # m outside the area over which the DEM is eased onto the LiDAR terrain's edge
 WORLDCOVER_STEP = 3  # read every 3rd 10 m pixel (the tiles' overview): ~30 m, the grid's resolution
 # NTS 1:250,000 blocks of map 82 along 49-50 N, west to east (82E Penticton .. 82H Lethbridge).
 NTS82_ROW = {"e": -120.0, "f": -118.0, "g": -116.0, "h": -114.0}  # block -> west edge
-
-
-def log(msg: str) -> None:
-    print(msg, flush=True)
 
 
 def fetch(url: str, dest: Path) -> Path | None:
@@ -206,107 +166,9 @@ def merged_grid(meta: dict, radius: float, dem_dir: Path) -> tuple[np.ndarray, r
         log(f"  merged {path.name}: {np.count_nonzero(fill)} cells")
     missing = np.isnan(grid)
     if missing.all():
-        sys.exit("no elevation data found")
+        raise PipelineError("no elevation data found for the horizon (dem.py covers NTS map 82 and the US)")
     if missing.any():  # gaps (none expected inside the sources' coverage): nearest known value
         log(f"  filling {np.count_nonzero(missing)} empty cells from their nearest neighbour")
         idx = ndimage.distance_transform_edt(missing, return_distances=False, return_indices=True)
         grid = grid[tuple(idx)]
     return grid, transform, sources, (lon0, lat0, lon1, lat1)
-
-
-def blend_lidar(grid: np.ndarray, transform: rasterio.Affine, meta: dict, exr: Path) -> np.ndarray:
-    """The grid with the area's LiDAR terrain (cell means, from `exr`) where it has it, and the DEM around it
-    eased onto the LiDAR's edge heights (see the header); the grid unchanged without the LiDAR raster."""
-    if not exr.exists():
-        log(f"  no {exr}: the horizon is not blended into the area's terrain")
-        return grid
-    import OpenEXR
-
-    with OpenEXR.File(str(exr)) as f:
-        lidar = np.asarray(next(iter(f.parts[0].channels.values())).pixels, dtype=np.float32)
-    res = float(meta["resolution_m"])
-    smooth = ndimage.uniform_filter(lidar, size=max(1, int(round(GRID_RES / res))), mode="nearest")
-    n = grid.shape[0]
-    east = transform.c + (np.arange(n) + 0.5) * GRID_RES
-    north = transform.f - (np.arange(n) + 0.5) * GRID_RES
-    cols = (east - meta["origin_easting"]) / res - 0.5
-    rows = (meta["origin_northing"] - north) / res - 0.5
-    ci = np.nonzero((cols >= 0) & (cols <= lidar.shape[1] - 1))[0]
-    ri = np.nonzero((rows >= 0) & (rows <= lidar.shape[0] - 1))[0]
-    inside = np.zeros((n, n), dtype=bool)
-    inside[np.ix_(ri, ci)] = True
-    rr, cc = np.meshgrid(rows[ri], cols[ci], indexing="ij")
-    out = grid.copy()
-    out[np.ix_(ri, ci)] = ndimage.map_coordinates(smooth, [rr, cc], order=1, mode="nearest")
-    diff = np.where(inside, out - grid, 0.0).astype(np.float32)
-    dist, idx = ndimage.distance_transform_edt(~inside, return_indices=True)
-    fade = np.clip(1.0 - dist * GRID_RES / BLEND_M, 0.0, 1.0)
-    out = np.where(inside, out, grid + diff[tuple(idx)] * fade).astype(np.float32)
-    edge = diff[inside & (ndimage.binary_erosion(inside) == 0)]
-    log(f"  blended onto the LiDAR terrain: {inside.sum()} cells, edge offsets {edge.min():.1f}..{edge.max():.1f} m")
-    return out
-
-
-def pyramid(grid: np.ndarray) -> list[np.ndarray]:
-    """Box-filtered levels: level k has cells 2^k * GRID_RES across."""
-    levels = [grid]
-    while min(levels[-1].shape) > 64:
-        g = levels[-1]
-        h, w = (g.shape[0] // 2) * 2, (g.shape[1] // 2) * 2
-        levels.append(g[:h, :w].reshape(h // 2, 2, w // 2, 2).mean(axis=(1, 3)).astype(np.float32))
-    return levels
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("bundle", type=Path, help="area bundle folder (meta.json, height.exr)")
-    ap.add_argument("--dem-cache", type=Path, default=None, help="downloaded DEM tiles, default <bundle>/../dem")
-    ap.add_argument("--radius", type=float, default=60000.0)
-    ap.add_argument("--azimuths", type=int, default=512)
-    ap.add_argument("--inner", type=float, default=60.0)
-    args = ap.parse_args()
-    dest = args.bundle
-    dem_dir = args.dem_cache if args.dem_cache is not None else dest.resolve().parent / "dem"
-    meta = json.loads((dest / "meta.json").read_text())
-    if meta.get("format") != BUNDLE_FORMAT:
-        sys.exit(f"{dest / 'meta.json'}: bundle format {meta.get('format')}, expected {BUNDLE_FORMAT} (run lidar_to_heightmap.py again)")
-    grid, transform, sources, box = merged_grid(meta, args.radius, dem_dir)
-    grid = blend_lidar(grid, transform, meta, dest / "height.exr")
-    water, water_sources = water_grid(meta, transform, grid.shape[0], box, dem_dir)
-    sources += water_sources
-    levels = pyramid(grid)
-    water_levels = pyramid(water)
-    n_az = args.azimuths
-    q = 1.0 + 2.0 * math.pi / n_az
-    radii = [args.inner]
-    while radii[-1] < args.radius:
-        radii.append(radii[-1] * q)
-    radii = np.array(radii, dtype=np.float64)
-    az = np.arange(n_az) * (2.0 * math.pi / n_az)  # clockwise from north
-    ce, cn = meta["center_easting"], meta["center_northing"]
-    out = np.empty((len(radii), n_az), dtype=np.float32)
-    wet = np.empty((len(radii), n_az), dtype=np.float32)
-    for i, r in enumerate(radii):
-        spacing = r * 2.0 * math.pi / n_az
-        k = int(np.clip(math.floor(math.log2(max(spacing / GRID_RES, 1.0))), 0, len(levels) - 1))
-        cell = GRID_RES * (1 << k)
-        e = ce + r * np.sin(az)
-        nn = cn + r * np.cos(az)
-        col = (e - transform.c) / cell - 0.5
-        row = (transform.f - nn) / cell - 0.5
-        out[i] = ndimage.map_coordinates(levels[k], [row, col], order=1, mode="nearest")
-        wet[i] = ndimage.map_coordinates(water_levels[k], [row, col], order=1, mode="nearest")
-    drops = (radii ** 2) * (1.0 - REFRACTION_K) / (2.0 * EARTH_R)
-    out.tofile(dest / "horizon.bin")
-    np.clip(wet, 0.0, 1.0).astype(np.float32).tofile(dest / "horizon_water.bin")
-    (dest / "horizon.json").write_text(json.dumps({
-        "area": meta["area"], "azimuths": n_az, "rings": len(radii), "radii": radii.round(3).tolist(),
-        "drops": drops.round(3).tolist(), "grid_res": GRID_RES, "sources": sources,
-        "min_elevation": float(out.min()), "max_elevation": float(out.max()),
-    }, indent=1))
-    log(f"horizon: {len(radii)} rings x {n_az} azimuths, {radii[0]:.0f}..{radii[-1]:.0f} m, "
-        f"elevation {out.min():.0f}..{out.max():.0f} m, {np.count_nonzero(wet > 0.5)} water samples -> {dest / 'horizon.bin'}")
-
-
-if __name__ == "__main__":
-    main()
